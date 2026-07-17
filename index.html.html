@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Final de Linha — R002</title>
+<style>
+:root{--ink:#e9e4d4;--amber:#ffd23f;}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0d1117;overflow:hidden;font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;-webkit-user-select:none;user-select:none}
+#game{display:block;width:100vw;height:100vh;image-rendering:pixelated;touch-action:none;background:#0d1117}
+.bar{position:fixed;left:0;right:0;display:flex;align-items:center;gap:10px;padding:7px 12px;color:var(--ink);font-size:12px;letter-spacing:.06em;background:rgba(10,13,18,.85);z-index:5;text-transform:uppercase}
+#hud{top:0;border-bottom:2px solid #232a33}
+#hud .sp{flex:1}
+#clock{color:var(--amber);font-weight:700}
+#mbar{bottom:0;border-top:2px solid #232a33}
+#mbar b{color:var(--amber)}
+#mute{background:none;border:1px solid #3a4552;color:var(--ink);font:inherit;font-size:11px;padding:2px 8px;cursor:pointer}
+#toasts{position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:6;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:#151b23;border:2px solid #3a4552;color:var(--ink);padding:6px 12px;font-size:12px;letter-spacing:.05em;box-shadow:0 4px 0 rgba(0,0,0,.4);animation:pop .18s}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+#dialog{position:fixed;left:50%;bottom:56px;transform:translateX(-50%);width:min(580px,92vw);background:#12181f;border:3px solid #3a4552;box-shadow:0 6px 0 rgba(0,0,0,.5);color:var(--ink);padding:12px 14px 10px;z-index:7;display:none}
+#dialog .who{color:var(--amber);font-size:11px;letter-spacing:.15em;text-transform:uppercase;margin-bottom:5px}
+#dialog .txt{font-size:13px;line-height:1.5;min-height:38px;white-space:pre-wrap}
+#dialog .hint{text-align:right;font-size:10px;opacity:.6;margin-top:6px}
+.overlay{position:fixed;inset:0;background:rgba(8,10,14,.93);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9;color:var(--ink);text-align:center;padding:20px}
+.overlay h1{margin:0;color:var(--amber);font-size:clamp(24px,7vw,46px);letter-spacing:.14em;text-shadow:3px 3px 0 #6e4a00}
+.overlay h2{margin:6px 0 14px;font-size:clamp(11px,3vw,14px);font-weight:400;letter-spacing:.28em;opacity:.85;text-transform:uppercase}
+.overlay p{max-width:580px;font-size:13px;line-height:1.6;margin:6px 0}
+.overlay .small{opacity:.55;font-size:11px}
+.btn{margin-top:16px;background:var(--amber);color:#201400;border:0;font:inherit;font-weight:700;letter-spacing:.12em;padding:12px 26px;cursor:pointer;box-shadow:0 5px 0 #6e4a00;text-transform:uppercase}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #6e4a00}
+#touch{position:fixed;inset:0;z-index:4;display:none;pointer-events:none}
+#stick{position:absolute;left:18px;bottom:70px;width:110px;height:110px;border:2px solid rgba(233,228,212,.25);border-radius:50%;pointer-events:auto}
+#nub{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(255,210,63,.5)}
+#act{position:absolute;right:26px;bottom:86px;width:66px;height:66px;border-radius:50%;border:2px solid rgba(255,210,63,.7);background:rgba(255,210,63,.18);color:var(--amber);font:700 20px/62px ui-monospace,monospace;text-align:center;pointer-events:auto}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="bar" id="hud"><span>JOÃO · OPERADOR · R002</span><span class="sp"></span><span id="clock">22:00</span><span class="sp"></span><span id="stats">PALETES 0 · PONTOS 0</span><span id="cafe" style="display:none">☕</span><button id="mute">SOM ✓</button></div>
+<div class="bar" id="mbar"><span id="mtext"><b>MISSÃO:</b> …</span></div>
+<div id="toasts"></div>
+<div id="dialog"><div class="who" id="dwho"></div><div class="txt" id="dtxt"></div><div class="hint">E / toque — continuar</div></div>
+<div id="touch"><div id="stick"><div id="nub"></div></div><div id="act">E</div></div>
+<div class="overlay" id="title">
+  <h1>FINAL DE LINHA</h1>
+  <h2>Setor R002 · Paletização · Turno da Noite</h2>
+  <p>Reconstruído a partir da <b>planta e das fotos reais</b>: 5 células com robôs <b>ABB</b> (integração <b>STORK</b>), linha aérea de caixas com passadiço, envolvedora <b>Octopus</b>, racking do armazém, zona de vazios, sala de controlo elevada e a escada de travessia azul.</p>
+  <p>Setas / WASD para andar · <b>E</b> para interagir. No telemóvel: joystick + botão.</p>
+  <p class="small">Posições aproximadas onde as fotos não chegam — corrige-me e afino.</p>
+  <button class="btn" id="start">Começar turno</button>
+</div>
+<div class="overlay" id="endov" style="display:none">
+  <h1>TURNO CONCLUÍDO</h1><h2 id="endsub"></h2><p id="endstats"></p>
+  <p class="small">Diz-me o que está fora do sítio no R002 e corrijo o mapa.</p>
+  <button class="btn" onclick="location.reload()">Repetir turno</button>
+</div>
+<script>
+"use strict";
+/* ============ base (inalterado) ============ */
+const WW=1600, WH=448;
+const cv=document.getElementById('game'), ctx=cv.getContext('2d');
+let zoom=3, dpr=1;
+function resize(){dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.floor(innerWidth*dpr);cv.height=Math.floor(innerHeight*dpr);zoom=Math.max(2,Math.round(Math.min(innerWidth,innerHeight)/230));}
+addEventListener('resize',resize);resize();
+const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
+const hit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+/* ============ estado ============ */
+const F={handover:false,r2fixed:false,jamFixed:false,hasRoll:false,filmFixed:false,hasPallet:false,palletFixed:false,bbs:false,coffee:0,coin:false};
+const S={run:false,over:false,mIdx:0,time:22*60,score:0,pallets:0,speedT:0,muted:false};
+
+/* ============ geometria do R002 (da planta + fotos) ============ */
+const WALL=12;
+const solids=[
+  {x:0,y:0,w:WW,h:WALL},{x:0,y:WH-WALL,w:WW,h:WALL},{x:0,y:0,w:WALL,h:WH},{x:WW-WALL,y:0,w:WALL,h:WH}
+];
+/* sala de controlo elevada (saliência NW da planta; fotos 2/3/5) */
+const ROOM={x:24,y:24,w:152,h:100};
+solids.push({x:ROOM.x,y:ROOM.y,w:ROOM.w,h:5});
+solids.push({x:ROOM.x,y:ROOM.y,w:5,h:ROOM.h});
+solids.push({x:ROOM.x+ROOM.w-5,y:ROOM.y,w:5,h:32});                 // parede este, troço norte
+solids.push({x:ROOM.x+ROOM.w-5,y:80,w:5,h:ROOM.y+ROOM.h-80});      // troço sul — porta p/ passadiço em y56-80 (foto 9)
+solids.push({x:ROOM.x,y:ROOM.y+ROOM.h-5,w:64-24,h:5});          // parede sul c/ porta
+solids.push({x:112,y:ROOM.y+ROOM.h-5,w:ROOM.x+ROOM.w-112,h:5}); // porta em x 64..112
+const desk={x:36,y:54,w:54,h:18};solids.push(desk);
+const coffee={x:140,y:40,w:18,h:24};solids.push(coffee);
+/* linha aérea de caixas + passadiço PERCORRÍVEL (topo; fotos 7-10) */
+const OIC={x0:190,x1:1210,y:44,h:14};
+solids.push({x:OIC.x0,y:OIC.y,w:OIC.x1-OIC.x0,h:OIC.h});
+const WX0=176;                                                   // patamar liga à porta da sala (foto 9)
+solids.push({x:WX0,y:OIC.y,w:OIC.x0-WX0,h:OIC.h});               // remate do patamar
+const WALK={y:58,h:20};                                          // faixa do passadiço
+const RAILY=78;
+const STAIRS=[[688,724],[1156,1192]];                            // escadas: meio da nave (foto 10) + topo este (foto 6)
+(function(){let x=WX0;STAIRS.forEach(g=>{if(g[0]>x)solids.push({x:x,y:RAILY,w:g[0]-x,h:2});x=g[1];});
+  if(x<OIC.x1)solids.push({x:x,y:RAILY,w:OIC.x1-x,h:2});})();    // guarda-corpo sul com aberturas
+/* elevador de caixas/paletes (estrutura vermelha; foto 9) — posição aproximada */
+const elev={x:1210,y:40,w:30,h:52};solids.push(elev);
+/* células: grupo de 3 + passagem + grupo de 2 (planta) */
+const CELL_T=120,CELL_B=250,HW=64;
+const CELL_CX=[320,470,620,830,980];
+const CHUTES=[];
+CELL_CX.forEach(cx=>{
+  solids.push({x:cx-HW,y:CELL_T,w:2*HW,h:5});
+  solids.push({x:cx-HW,y:CELL_B-5,w:2*HW,h:5});
+  solids.push({x:cx-HW,y:CELL_T,w:5,h:CELL_B-CELL_T});
+  solids.push({x:cx+HW-5,y:CELL_T,w:5,h:CELL_B-CELL_T});
+  const ch={x:cx+22,y:OIC.y+OIC.h,w:20,h:CELL_T+5-(OIC.y+OIC.h)+0};  // rampa de descida
+  ch.h=125-ch.y;CHUTES.push(ch);   // suspensa: passa-se POR BAIXO (fotos 7/8/10) — sem colisão
+  solids.push({x:cx-52,y:CELL_B,w:28,h:36});          // rolos de saída de palete
+  solids.push({x:cx+8,y:CELL_B+2,w:32,h:20});         // armário STORK
+  solids.push({x:cx+47,y:CELL_B+2,w:10,h:14});        // pedestal HMI
+});
+/* linha de paletes cheias (faixa sul das células; curva nas pontas na planta) */
+const FCY=290,FCH=26,FC0=200,FC1=1290;
+const BRIDGE=[390,905],BR_W=40;
+(function(){let x=FC0;const gaps=BRIDGE.map(b=>[b-BR_W/2,b+BR_W/2]);
+  gaps.forEach(g=>{if(g[0]>x)solids.push({x:x,y:FCY,w:g[0]-x,h:FCH});x=g[1];});
+  if(x<FC1)solids.push({x:x,y:FCY,w:FC1-x,h:FCH});})();
+/* envolvedora Octopus (quadrado c/ círculo, lado direito da planta; fotos 4/9) */
+const WRAP_CX=1150;
+solids.push({x:WRAP_CX-44,y:250,w:8,h:70},{x:WRAP_CX+36,y:250,w:8,h:70});
+/* desviador de caixas café/leite → Mesa 1 e Mesa 2 (confirmado pelo João) */
+const mesa={x:710,y:158,w:30,h:26};solids.push(mesa);
+/* escritório elevado sobre o desviador — apoios co-localizados com o aço existente (foto IMG_2194): sem colisão nova */
+/* racking do armazém (grelha NE da planta; fotos 2/3/7/8) */
+const rackA={x:1310,y:40,w:250,h:70};
+const rackB={x:1310,y:150,w:250,h:70};
+solids.push(rackA,rackB);
+/* zona de vazios + magazine de paletes azuis (foto 6, topo este) */
+const redStack={x:1460,y:320,w:54,h:34};solids.push(redStack);
+const woodStack={x:1460,y:362,w:54,h:26};solids.push(woodStack);
+const blueMag={x:1532,y:306,w:50,h:84};solids.push(blueMag);
+/* piso oeste: armário c/ ecrã + tapete-tampão c/ batente às riscas (foto 1) */
+const wCab={x:40,y:180,w:26,h:40};solids.push(wCab);
+const wBuf={x:70,y:240,w:84,h:22};solids.push(wBuf);
+/* bidão verde de sucata (foto 3) e intercalares de cartão (foto 5) */
+const bin={x:200,y:392,w:40,h:26};solids.push(bin);
+const sheets={x:216,y:254,w:30,h:22};solids.push(sheets);
+/* prateleira de consumíveis (rolos de filme) — posição assumida perto da Octopus */
+const shelf={x:990,y:350,w:54,h:22};solids.push(shelf);
+/* empilhador Jungheinrich estacionado (foto 4) */
+const fork={x:1108,y:372,w:44,h:20};solids.push(fork);
+/* pilares brancos da nave (fotos 2/5) */
+solids.push({x:520,y:334,w:10,h:12},{x:860,y:334,w:10,h:12});
+
+/* magazine de paletes da Célula 1 (interior, encostado à vedação oeste) */
+let magEmpty=false;
+/* linhas de caixas nas rampas */
+const lines=CELL_CX.map((cx,i)=>({cx,boxes:[],t:1+i*0.6,run:true}));
+/* robôs */
+const robots=CELL_CX.map((cx,i)=>{
+  const base={x:cx+26,y:190},pick={x:cx+32,y:120},pal={x:cx-26,y:196};
+  return {cx,i,base,pick,pal,arm:{x:pal.x,y:pal.y},tgt:pal,phase:0,pt:0,layers:0,carry:false,stopped:false};
+});
+let alarm2=false,jamOn=false;
+const wrapper={busy:null,ring:0,film:true};
+const movers=[];
+const EXP0=1260;
+const EXP_SLOT=[[1310,330],[1360,330],[1410,330],[1310,382],[1360,382],[1410,382]];
+function spawnPallet(cx){movers.push({x:cx-46,y:FCY+3,st:0,wr:0,slot:S.pallets%6});S.pallets++;S.score+=8;}
+const rui={x:118,y:84},miguel={x:1350,y:245};
+/* QA: colisão dos veículos desenhados — sem atravessar graficamente */
+solids.push({x:150,y:214,w:21,h:16});                  // porta-paletes manual (foto 1)
+solids.push({x:1396,y:116,w:26,h:14});                 // retrátil no corredor do racking (fotos 2/3)
+solids.push({x:miguel.x+12,y:miguel.y-2,w:24,h:18});   // Jungheinrich do Miguel
+const P={x:140,y:160,w:10,h:12,dx:0,dy:1,anim:0,moving:false};
+
+/* ============ input (inalterado) ============ */
+const keys={};let eEdge=false;
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)||['w','a','s','d','e'].includes(k))e.preventDefault();
+  if(!S.run&&!S.over&&(k==='enter'||k===' ')){startGame();return;}
+  if(k==='e'||k==='enter'||k===' ')eEdge=true;
+  keys[k]=true;});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+cv.addEventListener('pointerdown',()=>{if(dq)dialogNext();});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+const touchUI=document.getElementById('touch'),stickEl=document.getElementById('stick'),nub=document.getElementById('nub'),act=document.getElementById('act');
+let stickV={x:0,y:0},stickId=null;
+if(('ontouchstart' in window)||navigator.maxTouchPoints>0)touchUI.style.display='block';
+function moveStick(e){const r=stickEl.getBoundingClientRect();let dx=e.clientX-(r.left+55),dy=e.clientY-(r.top+55);
+  const m=Math.hypot(dx,dy)||1,cap=Math.min(m,38);dx=dx/m*cap;dy=dy/m*cap;
+  nub.style.left=(35+dx)+'px';nub.style.top=(35+dy)+'px';stickV={x:dx/38,y:dy/38};}
+stickEl.addEventListener('pointerdown',e=>{stickId=e.pointerId;stickEl.setPointerCapture(stickId);moveStick(e);});
+stickEl.addEventListener('pointermove',e=>{if(e.pointerId===stickId)moveStick(e);});
+const endStick=e=>{if(e.pointerId===stickId){stickId=null;stickV={x:0,y:0};nub.style.left='35px';nub.style.top='35px';}};
+stickEl.addEventListener('pointerup',endStick);stickEl.addEventListener('pointercancel',endStick);
+act.addEventListener('pointerdown',e=>{e.preventDefault();eEdge=true;});
+
+/* ============ som (inalterado) ============ */
+let AC=null;
+function sfx(n){if(S.muted)return;try{
+  AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+  if(AC.state==='suspended')AC.resume();
+  const t=AC.currentTime;
+  const mk=(f,d,dl,ty,v)=>{dl=dl||0;ty=ty||'square';v=v||.045;
+    const o=AC.createOscillator(),g=AC.createGain();o.type=ty;o.frequency.value=f;
+    g.gain.setValueAtTime(v,t+dl);g.gain.exponentialRampToValueAtTime(.0001,t+dl+d);
+    o.connect(g);g.connect(AC.destination);o.start(t+dl);o.stop(t+dl+d+.02);};
+  if(n==='blip')mk(520,.05);
+  else if(n==='ok'){mk(523,.09);mk(659,.09,.09);mk(784,.16,.18);}
+  else if(n==='alarm'){mk(880,.12,0,'sawtooth');mk(880,.12,.2,'sawtooth');}
+  else if(n==='pick')mk(392,.06);
+  else if(n==='coin'){mk(988,.07);mk(1319,.2,.07);}
+}catch(_){}}
+document.getElementById('mute').addEventListener('click',e=>{e.stopPropagation();S.muted=!S.muted;e.target.textContent=S.muted?'SOM ✗':'SOM ✓';});
+
+/* ============ UI (inalterado) ============ */
+const clockEl=document.getElementById('clock'),statsEl=document.getElementById('stats'),cafeEl=document.getElementById('cafe'),mtext=document.getElementById('mtext');
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.getElementById('toasts').appendChild(d);setTimeout(()=>d.remove(),3200);}
+const dlg=document.getElementById('dialog'),dwho=document.getElementById('dwho'),dtxt=document.getElementById('dtxt');
+let dq=null,dcb=null;
+function say(who,arr,cb){dq=arr.slice();dcb=cb||null;dwho.textContent=who;dtxt.textContent=dq.shift();dlg.style.display='block';sfx('blip');}
+function dialogNext(){if(!dq)return;
+  if(dq.length){dtxt.textContent=dq.shift();sfx('blip');}
+  else{dlg.style.display='none';dq=null;const cb=dcb;dcb=null;if(cb)cb();}}
+
+/* ============ missões ============ */
+const MISSIONS=[
+ {t:'Sobe à sala de controlo (canto noroeste) e recebe a passagem de turno do Rui, no PC.',done:()=>F.handover},
+ {t:'Robô ABB da Célula 2 em ALARME — faz o reset no HMI, à frente da célula.',
+  start(){robots[1].stopped=true;alarm2=true;toast('⚠ ALARME · ROBÔ ABB C2');sfx('alarm');},done:()=>F.r2fixed},
+ {t:'Caixa encravada na rampa de entrada da Célula 3 — vai ao corredor de cima e desencrava.',
+  start(){jamOn=true;lines[2].run=false;toast('⚠ ENCRAVAMENTO · CÉLULA 3');sfx('alarm');},done:()=>F.jamFixed},
+ {t:'A Octopus ficou SEM FILME — busca um rolo à prateleira de consumíveis e repõe.',
+  start(){wrapper.film=false;toast('⚠ OCTOPUS SEM FILME');sfx('alarm');},done:()=>F.filmFixed},
+ {t:'Magazine de paletes da Célula 1 esgotado — traz paletes da zona de vazios (fundo, à direita).',
+  start(){magEmpty=true;toast('⚠ CÉLULA 1 SEM PALETES');sfx('alarm');},done:()=>F.palletFixed},
+ {t:'Observação BBS — observa o Miguel no empilhador, junto ao armazém, e regista.',done:()=>F.bbs},
+ {t:'Fecho de turno — regista tudo no PC da sala de controlo.',done:()=>false}
+];
+function updateMText(){const m=MISSIONS[S.mIdx];mtext.innerHTML=m?('<b>MISSÃO '+(S.mIdx+1)+'/7:</b> '+m.t):'<b>TURNO ENTREGUE.</b>';}
+function missions(){const m=MISSIONS[S.mIdx];if(!m)return;
+  if(m.done()){S.score+=150;sfx('ok');toast('✔ Missão concluída · +150');S.mIdx++;updateMText();
+    const n=MISSIONS[S.mIdx];if(n&&n.start)setTimeout(()=>{if(S.run)n.start();},900);}}
+function objective(){switch(S.mIdx){
+  case 0:return{x:63,y:78};
+  case 1:return{x:CELL_CX[1]+52,y:CELL_B+20};
+  case 2:return{x:668,y:96};
+  case 3:return F.hasRoll?{x:WRAP_CX,y:328}:{x:shelf.x+27,y:shelf.y-8};
+  case 4:return F.hasPallet?{x:248,y:182}:{x:1487,y:308};
+  case 5:return{x:miguel.x+4,y:miguel.y-6};
+  case 6:return{x:63,y:78};
+  default:return null;}}
+
+/* ============ interações ============ */
+const inter=[
+ {x:63,y:80,label:'PC',f(){
+   if(S.mIdx===0)say('RUI · CHEFE DE TURNO',['Boa noite, João! A tarde correu sem grandes paragens.','Atenção: o robô da C2 deu avisos de binário, e a C3 anda a encravar caixas na rampa.','E a Octopus estava a chegar ao fim do rolo. Está tudo no registo — bom turno!'],()=>{F.handover=true;});
+   else if(S.mIdx===6)say('PASSAGEM DE TURNO',['A registar...','Alarme ABB C2: reposto · Encravamento C3: resolvido','Filme Octopus: reposto · Paletes C1: repostas · 1 observação BBS','Turno entregue e comunicado à manhã. Até amanhã!'],()=>{endGame();});
+   else say('PC · SALA DE CONTROLO',['Passagem de Turno aberta. Sem registos pendentes.']);}},
+ {x:149,y:72,label:'Café',f(){F.coffee++;S.speedT=30;sfx('ok');
+   say('MÁQUINA DE CAFÉ',['...psssshh... ☕','Café curto, bem tirado. (+velocidade durante 30 s)']);}},
+ {x:CELL_CX[0]+52,y:CELL_B+22,label:'HMI C1',f(){say('HMI · CÉLULA 1',[robots[0].stopped?'Robô parado.':'Estado: AUTOMÁTICO · ciclo nominal.']);}},
+ {x:CELL_CX[1]+52,y:CELL_B+22,label:'HMI C2',f(){
+   if(S.mIdx===1&&!F.r2fixed)say('HMI · CÉLULA 2 (ABB)',['[ALARME 47] Sobrecarga no eixo 3 do robô.','A confirmar segurança da célula... resguardos OK.','RESET efetuado. Robô ABB C2 de volta a automático.'],()=>{F.r2fixed=true;robots[1].stopped=false;alarm2=false;});
+   else say('HMI · CÉLULA 2 (ABB)',[robots[1].stopped?'Robô parado.':'Estado: AUTOMÁTICO · sem alarmes.']);}},
+ {x:CELL_CX[2]+52,y:CELL_B+22,label:'HMI C3',f(){say('HMI · CÉLULA 3',[lines[2].run?'Estado: AUTOMÁTICO.':'Linha parada — encravamento na rampa de entrada.']);}},
+ {x:CELL_CX[3]+52,y:CELL_B+22,label:'HMI C4',f(){say('HMI · CÉLULA 4',['Estado: AUTOMÁTICO · a paletizar.']);}},
+ {x:CELL_CX[4]+52,y:CELL_B+22,label:'HMI C5',f(){say('HMI · CÉLULA 5',['Estado: AUTOMÁTICO · a paletizar.']);}},
+ {x:668,y:96,label:'Rampa C3',active:()=>jamOn&&!F.jamFixed,f(){
+   say('CÉLULA 3 · RAMPA DE ENTRADA',['Caixa atravessada na guia, a tapar a fotocélula...','Paraste a alimentação, abriste o resguardo e alinhaste a caixa.','Fotocélula limpa. Célula 3 a arrancar. ✔'],()=>{F.jamFixed=true;jamOn=false;lines[2].run=true;});}},
+ {x:248,y:184,label:'Magazine C1',f(){
+   if(S.mIdx===4&&F.hasPallet&&!F.palletFixed)say('CÉLULA 1 · MAGAZINE',['Carregaste as paletes vazias no magazine.','Dispensador reabastecido. ✔'],()=>{F.palletFixed=true;F.hasPallet=false;magEmpty=false;});
+   else if(magEmpty)say('CÉLULA 1 · MAGAZINE',['Magazine vazio — traz paletes da zona de vazios (fundo, à direita).']);
+   else say('CÉLULA 1 · MAGAZINE',['Stock de paletes no magazine: OK.']);}},
+ {x:WRAP_CX,y:330,label:'Octopus',f(){
+   if(S.mIdx===3&&F.hasRoll&&!F.filmFixed)say('ENVOLVEDORA · OCTOPUS',['Rolo colocado, filme enfiado no pré-estiramento.','Anel testado, ciclo pronto. ✔'],()=>{F.filmFixed=true;F.hasRoll=false;wrapper.film=true;});
+   else say('ENVOLVEDORA · OCTOPUS',[wrapper.film?'Estado: PRONTA · filme OK.':'ALARME: SEM FILME — repor rolo.']);}},
+ {x:shelf.x+27,y:shelf.y-6,label:'Consumíveis',f(){
+   if(S.mIdx===3&&!F.hasRoll&&!F.filmFixed){F.hasRoll=true;sfx('pick');toast('Rolo de filme ✔ — leva-o à Octopus');}
+   else say('CONSUMÍVEIS',['Rolos de filme, cintas e etiquetas.']);}},
+ {x:1487,y:312,label:'Paletes vazias',f(){
+   if(S.mIdx===4&&!F.hasPallet&&!F.palletFixed){F.hasPallet=true;sfx('pick');toast('Paletes ✔ — leva-as ao magazine da C1');}
+   else say('ZONA DE VAZIOS',['Paletes vermelhas, azuis e de madeira, arrumadas por tipo.']);}},
+ {x:miguel.x+4,y:miguel.y+6,label:'Miguel',f(){
+   if(S.mIdx===5&&!F.bbs)say('OBSERVAÇÃO BBS',['Observas o Miguel a arrumar paletes com o Jungheinrich...','✔ Cinto posto · ✔ velocidade adequada · ✔ buzina nos cruzamentos · ✔ 3 m de distância','Deste feedback positivo. Observação BBS registada.'],()=>{F.bbs=true;});
+   else say('MIGUEL · EMPILHADOR',['Tudo controlado por aqui, João. Boa noite de trabalho!']);}},
+ {x:725,y:196,label:'Desviador',f(){say('DESVIADOR DE CAIXAS',['Separa as caixas de café e de leite, encaminhando-as para a Mesa 1 e a Mesa 2.','Por cima fica o escritório elevado — dali vê-se a linha toda.']);}},
+ {x:1225,y:104,label:'Elevador',f(){say('ELEVADOR (?)',['Estrutura vermelha da foto do passadiço — assumi um elevador de transferência.','Confirma-me a função e afino.']);}},
+ {x:220,y:386,label:'Sucata',f(){say('BIDÃO DE SUCATA',['Restos de folha metálica e cintas. Vai meio cheio.']);}},
+ {x:1566,y:414,label:'?',active:()=>!F.coin,f(){F.coin=true;S.score+=50;sfx('coin');
+   say('ACHADO',['Encostada à parede, atrás do magazine... uma moeda de 2€ comemorativa!','Vai direta para a coleção. (+50 pontos)']);}}
+];
+function nearInter(){let best=null,bd=32;const cx=P.x+5,cy=P.y+6;
+  for(const it of inter){if(it.active&&!it.active())continue;
+    const d=Math.hypot(it.x-cx,it.y-cy);if(d<bd){bd=d;best=it;}}
+  return best;}
+
+/* ============ ciclo (inalterado nos sistemas) ============ */
+function startGame(){document.getElementById('title').style.display='none';S.run=true;updateMText();sfx('ok');toast('22:00 · Início do turno');}
+document.getElementById('start').addEventListener('click',startGame);
+function endGame(){S.over=true;S.run=false;
+  const extra=Math.max(0,Math.floor(S.time-1800));S.score+=Math.max(0,240-extra);
+  document.getElementById('endsub').textContent='PASSAGEM DE TURNO REGISTADA';
+  document.getElementById('endstats').innerHTML='Paletes cintadas: <b>'+S.pallets+'</b><br>Cafés: <b>'+F.coffee+'</b> · Moeda de 2€: <b>'+(F.coin?'encontrada':'por encontrar…')+'</b><br>Pontuação final: <b style="color:var(--amber)">'+S.score+'</b>';
+  document.getElementById('endov').style.display='flex';sfx('ok');}
+
+function move(dt){
+  let vx=0,vy=0;
+  if(keys['arrowleft']||keys['a'])vx-=1;if(keys['arrowright']||keys['d'])vx+=1;
+  if(keys['arrowup']||keys['w'])vy-=1;if(keys['arrowdown']||keys['s'])vy+=1;
+  vx+=stickV.x;vy+=stickV.y;
+  const m=Math.hypot(vx,vy);
+  P.moving=m>0.15;
+  if(P.moving){vx/=m;vy/=m;P.dx=Math.abs(vx)>Math.abs(vy)?Math.sign(vx):0;P.dy=P.dx?0:Math.sign(vy);
+    const sp=76*(S.speedT>0?1.28:1)*Math.min(1,m);
+    let nx=P.x+vx*sp*dt;const bx={x:nx,y:P.y,w:P.w,h:P.h};
+    if(!solids.some(s=>hit(bx,s)))P.x=clamp(nx,WALL,WW-WALL-P.w);
+    let ny=P.y+vy*sp*dt;const by={x:P.x,y:ny,w:P.w,h:P.h};
+    if(!solids.some(s=>hit(by,s)))P.y=clamp(ny,WALL,WH-WALL-P.h);
+    P.anim+=dt*10;}
+}
+function update(dt){
+  S.time+=dt;if(S.speedT>0)S.speedT-=dt;
+  if(!dq)move(dt);
+  if(eEdge){eEdge=false;if(dq)dialogNext();else{const it=nearInter();if(it)it.f();}}
+  // caixas a descer as rampas
+  lines.forEach(L=>{if(L.run){L.t-=dt;if(L.t<=0&&L.boxes.length<5){L.boxes.push({y:70});L.t=3.0+Math.random()*.8;}
+    for(let b=0;b<L.boxes.length;b++){const lim=b===0?112:(L.boxes[b-1].y-14);
+      L.boxes[b].y=Math.min(lim,L.boxes[b].y+22*dt);}}});
+  // robôs
+  robots.forEach((R,i)=>{const L=lines[i];
+    R.arm.x=lerp(R.arm.x,R.tgt.x,Math.min(1,dt*8));R.arm.y=lerp(R.arm.y,R.tgt.y,Math.min(1,dt*8));
+    if(R.phase===0){if(!R.stopped&&L.run&&L.boxes.length&&L.boxes[0].y>=111){R.phase=1;R.pt=0;R.tgt=R.pick;}}
+    else{R.pt+=dt;
+      if(R.phase===1&&R.pt>=.55){if(L.boxes.length)L.boxes.shift();R.carry=true;R.phase=2;R.pt=0;R.tgt=R.pal;}
+      else if(R.phase===2&&R.pt>=.65){R.carry=false;R.layers++;R.phase=0;
+        if(R.layers>=4){R.layers=0;spawnPallet(R.cx);}}}
+  });
+  // paletes cheias
+  for(const m of movers){
+    if(m.st===0){let tx=WRAP_CX-46;
+      for(const o of movers){if(o!==m&&o.st<=1&&o.x>m.x&&o.x-m.x<50)tx=Math.min(tx,o.x-50);}
+      m.x=Math.min(tx,m.x+42*dt);
+      if(m.x>=WRAP_CX-46.5&&wrapper.film&&!wrapper.busy){wrapper.busy=m;m.st=1;m.wr=0;}}
+    else if(m.st===1){m.x=Math.min(WRAP_CX-21,m.x+22*dt);m.wr+=dt;wrapper.ring+=dt*9;
+      if(m.wr>=2.2){m.st=2;wrapper.busy=null;}}
+    else if(m.st===2){m.x+=46*dt;if(m.x>=EXP0){m.x=EXP0;m.st=3;}}
+    else if(m.st===3){const ty=EXP_SLOT[m.slot][1];m.y=(m.y<ty)?Math.min(ty,m.y+44*dt):Math.max(ty,m.y-44*dt);
+      if(Math.abs(m.y-ty)<.6){m.y=ty;m.st=4;}}
+    else if(m.st===4){const tx=EXP_SLOT[m.slot][0];
+      if(Math.abs(m.x-tx)>1)m.x+=(tx>m.x?1:-1)*42*dt;
+      else{m.x=tx;m.st=5;
+        for(let j=movers.length-1;j>=0;j--){const o=movers[j];if(o!==m&&o.st===5&&o.slot===m.slot)movers.splice(j,1);}}}
+  }
+  missions();
+  const h=String(Math.floor(S.time/60)%24).padStart(2,'0'),mn=String(Math.floor(S.time%60)).padStart(2,'0');
+  clockEl.textContent=h+':'+mn;clockEl.style.color=S.time>=1800?'#ff6b57':'';
+  statsEl.textContent='PALETES '+S.pallets+' · PONTOS '+S.score;
+  cafeEl.style.display=S.speedT>0?'inline':'none';
+}
+
+/* ============ desenho ============ */
+function px(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
+function label(x,y,t,c,sz){ctx.fillStyle=c||'rgba(255,255,255,.3)';ctx.font='bold '+(sz||7)+'px monospace';ctx.textAlign='center';ctx.fillText(t,x,y);}
+let blink=0;
+function caseBox(x,y,w,h,red){ // caixa de produto (vermelho Maggi / verde-branco Nestlé)
+  if(red){px(x,y,w,h,'#c0392b');px(x,y,w,2,'#e05a48');}
+  else{px(x,y,w,h,'#e8e4da');px(x,y,w,2,'#f4f1ea');px(x,y+h-3,w,2,'#2f8f4e');}
+  ctx.strokeStyle=red?'#7e241a':'#a9a498';ctx.strokeRect(x+.5,y+.5,w-1,h-1);}
+function palletBase(x,y,w,type){ // 0 madeira 1 azul 2 vermelha
+  const c=type===1?'#2f5aa0':(type===2?'#b5352a':'#9a7648');
+  const d=type===1?'#24477e':(type===2?'#8f2a22':'#6e5433');
+  px(x,y,w,6,c);px(x,y+4,w,2,d);
+  px(x+2,y+6,4,3,d);px(x+w/2-2,y+6,4,3,d);px(x+w-6,y+6,4,3,d);}
+function mesh(x,y,w,h){px(x,y,w,h,'#262b31');ctx.fillStyle='#15181d';
+  if(w>h){for(let xx=x+3;xx<x+w-2;xx+=6)ctx.fillRect(xx,y+1,2,h-2);}
+  else{for(let yy=y+3;yy<y+h-2;yy+=6)ctx.fillRect(x+1,yy,w-2,2);}}
+function estop(x,y){px(x,y,5,5,'#e8c020');px(x+1,y+1,3,3,'#c22015');}
+function drawRacking(rk,cols,rows){
+  px(rk.x,rk.y,rk.w,rk.h,'#20262e');
+  const cw=rk.w/cols,lv=4,lh=rk.h/lv;
+  for(let c=0;c<=cols;c++)px(rk.x+c*cw-1,rk.y,2,rk.h,'#2f5aa0');           // montantes azuis
+  for(let r=0;r<=lv;r++)px(rk.x,rk.y+r*lh-1,rk.w,2,'#c56a1a');             // vigas laranja
+  for(let c=0;c<cols;c++)for(let r=0;r<lv;r++){
+    const s=(c*7+r*3+rk.x)%7;if(s===0)continue;                            // alguns vãos vazios
+    const x=rk.x+c*cw+2,y=rk.y+r*lh+2,w=cw-4,h=lh-4;
+    if(s%3===1){px(x,y,w,h,'#e8e4da');px(x,y+h-3,w,2,'#2f8f4e');}          // embalado Nestlé branco+verde
+    else if(s%3===2){px(x,y,w,h,'#b8895a');px(x,y,w,2,'#c99860');}         // caixa castanha
+    else {px(x,y,w,h,'#c0392b');px(x,y,w,2,'#e05a48');}                    // vermelho Maggi
+    px(x,y+h,w,2,'#24477e');                                               // palete
+  }
+}
+function drawRobot(R,t){
+  const b=R.base,a=R.arm,body='#e8621a',dark='#a8401a',joint='#3a4048';
+  // pedestal + coluna
+  px(b.x-13,b.y-4,26,16,'#2a2f36');px(b.x-13,b.y-4,26,3,'#3a4048');
+  px(b.x-8,b.y-10,16,10,body);px(b.x-8,b.y-10,16,2,'#f2803a');
+  const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
+  // contrapeso do lado oposto ao braço (fotos 2/7/8)
+  const cwx=b.x-ux*13,cwy=b.y-uy*13;
+  px(cwx-6,cwy-5,12,10,dark);px(cwx-6,cwy-5,12,2,'#c24d1a');
+  const perp={x:-uy,y:ux},bend=8*Math.sin(t*1.7+R.i);
+  const mx=b.x+dx*.5+perp.x*bend,my=b.y+dy*.5+perp.y*bend;
+  ctx.lineCap='round';
+  ctx.strokeStyle=body;ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(mx,my);ctx.stroke();
+  ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(mx,my);ctx.lineTo(a.x,a.y);ctx.stroke();
+  // biela paralela (silhueta de paletizador de 4 eixos)
+  ctx.strokeStyle=dark;ctx.lineWidth=2;ctx.beginPath();
+  ctx.moveTo(b.x-ux*4+perp.x*5,b.y-uy*4+perp.y*5);ctx.lineTo(mx+perp.x*4,my+perp.y*4);ctx.stroke();
+  // feixe de cabos suspenso (foto 9)
+  ctx.strokeStyle='#20242a';ctx.lineWidth=2;ctx.beginPath();
+  ctx.moveTo(cwx,cwy+4);
+  ctx.quadraticCurveTo((cwx+mx)/2,Math.max(cwy,my)+12+2*Math.sin(t*2+R.i),mx,my+3);ctx.stroke();
+  ctx.fillStyle=joint;ctx.beginPath();ctx.arc(b.x,b.y,5,0,7);ctx.fill();
+  ctx.fillStyle=dark;ctx.beginPath();ctx.arc(mx,my,4,0,7);ctx.fill();
+  ctx.lineWidth=1;ctx.lineCap='butt';
+  // garra
+  px(a.x-7,a.y-3,14,6,joint);px(a.x-5,a.y+3,10,2,'#59626c');
+  if(R.carry)caseBox(a.x-7,a.y-11,14,8,R.i%2===0);
+  label(mx,my-6,'ABB','#fff',6);
+}
+function drawPerson(x,y,vest,hair,t,helmet){
+  const bob=Math.sin(t*2.2+x)*0.8;y=y+bob;
+  px(x,y+10,4,4,'#20262e');px(x+6,y+10,4,4,'#20262e');
+  px(x,y+2,10,9,vest);px(x,y+5,10,2,'#c9ced6');
+  px(x+1,y-5,8,7,'#e8b48c');
+  if(helmet)px(x,y-7,10,4,'#2fa84f');else px(x,y-7,10,4,hair);
+  px(x+2,y-3,2,2,'#222');px(x+6,y-3,2,2,'#222');
+}
+function drawPlayer(t){
+  const x=P.x-1,y=P.y-4;
+  const step=P.moving?(Math.floor(P.anim)%2):0;
+  px(x+1,y+12,4,4,'#20262e');px(x+7,y+12,4,4,'#20262e');
+  if(step===1){px(x+1,y+12,4,3,'#20262e');px(x+7,y+13,4,3,'#20262e');}
+  px(x,y+4,12,9,'#ff9b1a');px(x,y+7,12,2,'#c9ced6');
+  px(x+1,y-3,10,8,'#e8b48c');
+  px(x,y-5,12,4,'#2b2118');
+  const ex=P.dx*1,ey=P.dy*1;
+  px(x+3+ex,y+ey,2,2,'#222');px(x+7+ex,y+ey,2,2,'#222');
+  if(F.hasRoll){px(x+1,y-12,10,6,'#eef0f4');px(x+1,y-12,10,1,'#c6c6d2');}
+  if(F.hasPallet){px(x-1,y-11,14,5,'#b5352a');px(x-1,y-8,14,1,'#8f2a22');}
+}
+function drawWorld(t){
+  // chão de betão
+  px(0,0,WW,WH,'#575f68');
+  ctx.strokeStyle='#4f575f';ctx.lineWidth=1;ctx.beginPath();
+  for(let x=0;x<=WW;x+=32){ctx.moveTo(x,0);ctx.lineTo(x,WH);}
+  for(let y=0;y<=WH;y+=32){ctx.moveTo(0,y);ctx.lineTo(WW,y);}ctx.stroke();
+  // manchas de piso (fotos: betão gasto)
+  px(430,340,120,60,'rgba(0,0,0,.05)');px(700,380,160,40,'rgba(255,255,255,.03)');
+  // marcações amarelas no chão (fotos 1/4/6)
+  ctx.strokeStyle='#d9a919';ctx.lineWidth=2;ctx.setLineDash([9,7]);
+  ctx.beginPath();ctx.moveTo(20,430);ctx.lineTo(WW-20,430);ctx.stroke();       // via pedonal sul
+  ctx.beginPath();ctx.moveTo(1280,240);ctx.lineTo(1280,424);ctx.stroke();      // limite expedição
+  ctx.setLineDash([]);
+  ctx.strokeRect(1100.5,366.5,60,32);                                          // caixa do empilhador
+  EXP_SLOT.forEach(s=>ctx.strokeRect(s[0]-4.5,s[1]-3.5,52,30));                // slots de expedição
+  ctx.strokeRect(1452.5,300.5,132,96);                                         // zona de vazios contínua (fotos 4/6)
+  for(let zx=372;zx<408;zx+=10)px(zx,346,6,14,'rgba(233,228,212,.5)');         // passadeira da travessia (foto 1)
+  ctx.lineWidth=1;
+  label(640,442,'VIA PEDONAL','rgba(255,210,25,.45)',7);
+  // paredes
+  px(0,0,WW,WALL,'#22262b');px(0,WH-WALL,WW,WALL,'#22262b');px(0,0,WALL,WH,'#22262b');px(WW-WALL,0,WALL,WH,'#22262b');
+  px(0,WALL-2,WW,2,'#31363d');
+  // saídas de emergência (verde, parede sul — foto 6)
+  px(796,WH-WALL-6,16,6,'#1d6e3a');label(804,WH-WALL-8,'SAÍDA','#8fe0a8',5);
+  px(1496,WH-WALL-6,16,6,'#1d6e3a');label(1504,WH-WALL-8,'SAÍDA','#8fe0a8',5);
+  /* ===== sala de controlo elevada (NW) ===== */
+  px(ROOM.x,ROOM.y,ROOM.w,ROOM.h,'#6a7078');                    // piso elevado
+  px(ROOM.x,ROOM.y,ROOM.w,5,'#d8d5cc');px(ROOM.x,ROOM.y+ROOM.h-5,ROOM.w,5,'#d8d5cc');
+  px(ROOM.x,ROOM.y,5,ROOM.h,'#d8d5cc');
+  px(ROOM.x+ROOM.w-5,ROOM.y,5,32,'#d8d5cc');px(ROOM.x+ROOM.w-5,80,5,ROOM.y+ROOM.h-80,'#d8d5cc');
+  px(ROOM.x+ROOM.w-5,56,5,24,'#3a4048');                        // porta para o passadiço (foto 9)
+  px(ROOM.x+8,ROOM.y+ROOM.h-5,ROOM.w-16,5,'#7fb2c9');                          // banda de vidro contínua (fotos 2/3/5)
+  px(ROOM.x+8,ROOM.y+ROOM.h-5,ROOM.w-16,1,'#b9dcea');
+  for(let wx=ROOM.x+8;wx<ROOM.x+ROOM.w-8;wx+=18)px(wx,ROOM.y+ROOM.h-5,1,5,'#d8d5cc'); // montantes finos
+  px(64,ROOM.y+ROOM.h-5,48,5,'#3a4048');                        // vão da porta
+  // escada de acesso (fotos 2/3)
+  for(let s=0;s<4;s++)px(66,124+s*6,44,4,s%2?'#9aa2ac':'#7f8892');
+  px(62,124,3,24,'#d9a919');px(112,124,3,24,'#d9a919');
+  // relógio de parede (símbolo na planta, canto NW)
+  ctx.fillStyle='#e8e4da';ctx.beginPath();ctx.arc(34,36,5,0,7);ctx.fill();
+  ctx.strokeStyle='#333';ctx.beginPath();ctx.moveTo(34,36);ctx.lineTo(34,32);ctx.moveTo(34,36);ctx.lineTo(37,36);ctx.stroke();
+  // secretária + PC + café
+  px(desk.x,desk.y,desk.w,desk.h,'#7a5b38');px(desk.x,desk.y,desk.w,3,'#94714a');
+  px(desk.x+16,desk.y-8,14,10,'#171b20');px(desk.x+18,desk.y-6,10,6,'#3fd0c9');
+  estop(desk.x+40,desk.y+6);
+  px(coffee.x,coffee.y,coffee.w,coffee.h,'#7a2f2f');px(coffee.x+3,coffee.y+4,12,7,'#171b20');
+  px(coffee.x+6,coffee.y+16,6,5,'#eef0f4');label(coffee.x+9,coffee.y-3,'CAFÉ','rgba(255,255,255,.4)',6);
+  label(ROOM.x+ROOM.w/2,ROOM.y-4,'SALA DE CONTROLO','rgba(255,255,255,.45)',7);
+  /* ===== linha aérea de caixas + passadiço (norte) ===== */
+  px(WX0,OIC.y,OIC.x1-WX0,OIC.h,'#2b3138');
+  px(OIC.x0,OIC.y+3,OIC.x1-OIC.x0,8,'#2f7a4e');                  // tela verde (fotos 7/8)
+  px(OIC.x0,OIC.y,OIC.x1-OIC.x0,2,'#6b7683');px(OIC.x0,OIC.y+OIC.h-2,OIC.x1-OIC.x0,2,'#6b7683');
+  for(let x=OIC.x0+10;x<OIC.x1;x+=90)caseBox(x,OIC.y+4,12,7,(x/90|0)%2===0); // caixas a viajar (estático)
+  px(560,OIC.y+1,590,4,'#2a6e46');                                            // segunda tela (fotos 7/8) — troço aprox.
+  for(let x=575;x<1140;x+=90)caseBox(x,OIC.y,10,5,((x/90)|0)%2===1);
+  ctx.strokeStyle='#2a6e46';ctx.lineWidth=4;ctx.beginPath();                  // roda de curva/junção este (foto 7)
+  ctx.arc(1156,OIC.y+7,7,-.5*Math.PI,.5*Math.PI);ctx.stroke();ctx.lineWidth=1;
+  // passadiço de grelha percorrível (fotos 7/8): piso + guarda-corpo com aberturas
+  px(WX0,WALK.y,OIC.x1-WX0,WALK.h,'#4a525b');
+  ctx.fillStyle='#3c444d';
+  for(let gx=WX0+2;gx<OIC.x1-2;gx+=6)for(let gy=WALK.y+3;gy<WALK.y+WALK.h-2;gy+=6)ctx.fillRect(gx,gy,2,2);
+  ctx.strokeStyle='#d9a919';ctx.lineWidth=2;ctx.beginPath();
+  (function(){let x=WX0;STAIRS.forEach(g=>{ctx.moveTo(x,RAILY+1);ctx.lineTo(g[0],RAILY+1);x=g[1];});ctx.moveTo(x,RAILY+1);ctx.lineTo(OIC.x1,RAILY+1);})();
+  ctx.stroke();ctx.lineWidth=1;
+  // escadas do passadiço (foto 10 a meio; foto 6 no topo este)
+  STAIRS.forEach(g=>{for(let s=0;s<4;s++)px(g[0]+2,RAILY+s*6,g[1]-g[0]-4,4,s%2?'#9aa2ac':'#7f8892');
+    px(g[0],RAILY,3,24,'#d9a919');px(g[1]-3,RAILY,3,24,'#d9a919');
+    label((g[0]+g[1])/2,RAILY+34,'ESCADAS','rgba(255,255,255,.35)',6);});
+  // pernas de suporte do mezanino vistas do chão (fotos 1/10)
+  [240,430,580,740,940,1090].forEach(lx=>{px(lx,80,3,16,'#343a42');px(lx-2,94,7,3,'#2a2f36');});
+  label(OIC.x0+120,OIC.y-3,'LINHA AÉREA DE CAIXAS · PASSADIÇO ▶','rgba(255,255,255,.32)',7);
+  // curva oeste da linha (liga à produção, saliência da planta)
+  ctx.strokeStyle='#2f7a4e';ctx.lineWidth=8;ctx.beginPath();ctx.arc(OIC.x0,OIC.y+16,16,Math.PI,1.5*Math.PI);ctx.stroke();ctx.lineWidth=1;
+  // elevador vermelho (foto 9) — aproximado
+  px(elev.x,elev.y,elev.w,elev.h,'#8f2a22');px(elev.x+3,elev.y+3,elev.w-6,elev.h-6,'#b5352a');
+  px(elev.x+8,elev.y+14,14,10,'#2b3138');label(elev.x+15,elev.y-3,'ELEVADOR (?)','rgba(255,255,255,.4)',6);
+  /* ===== células 1-5 ===== */
+  robots.forEach((R,i)=>{const cx=R.cx,L=cx-HW,Rt=cx+HW;
+    px(L+5,CELL_T+5,2*HW-10,CELL_B-CELL_T-10,'#464e57');
+    // (rampa de descida desenhada no passe superior — estrutura suspensa)
+    // magazine de paletes (Célula 1)
+    if(i===0){const n=magEmpty?0:3;
+      px(L+8,150,26,60,'#3a4048');
+      for(let p=0;p<n;p++)palletBase(L+10,196-p*12,22,1);
+      label(L+21,146,'MAG',magEmpty?'#ff6b57':'rgba(255,255,255,.45)',6);}
+    // palete em construção
+    const ppx=R.pal.x-22,ppy=R.pal.y+2;
+    palletBase(ppx,ppy+8,44,1);
+    for(let l=0;l<R.layers;l++){const y=ppy+2-l*7;for(let b=0;b<3;b++)caseBox(ppx+2+b*14,y,13,7,i%2===0);}
+    px(ppx-4,ppy+14,52,4,'#39424c');                             // berço de rolos
+    // robô
+    drawRobot(R,t);
+    // jaula (rede preta, postes amarelos — fotos)
+    mesh(L,CELL_T,2*HW,5);mesh(L,CELL_B-5,2*HW,5);mesh(L,CELL_T,5,CELL_B-CELL_T);mesh(Rt-5,CELL_T,5,CELL_B-CELL_T);
+    [ [L,CELL_T],[Rt-5,CELL_T],[L,CELL_B-5],[Rt-5,CELL_B-5] ].forEach(p=>px(p[0],p[1],5,5,'#d9a919'));
+    for(let s=0;s<2*HW/12;s++)px(L+s*12,CELL_B-3,6,3,s%2?'#111':'#e0b530');   // rodapé às riscas
+    px(Rt-20,CELL_B-32,14,12,'#a2231d');label(Rt-13,CELL_B-24,'!','#fff',8);  // sinal perigo
+    // baliza (verde / vermelha em alarme na C2)
+    const al=(i===1&&alarm2&&blink%2===0);
+    px(L+6,CELL_T-10,5,10,'#3a3f46');px(L+6,CELL_T-14,5,5,al?'#ff3b2f':'#2fa84f');
+    if(al){ctx.fillStyle='rgba(255,60,45,.18)';ctx.beginPath();ctx.arc(L+8,CELL_T-12,15,0,7);ctx.fill();}
+    // saída de palete (rolos a atravessar p/ a linha)
+    px(cx-52,CELL_B,28,36,'#2b3138');
+    ctx.strokeStyle='#3c444d';ctx.beginPath();for(let y=CELL_B+3;y<CELL_B+36;y+=5){ctx.moveTo(cx-50,y);ctx.lineTo(cx-26,y);}ctx.stroke();
+    // armário STORK + HMI + botoneira
+    px(cx+8,CELL_B-6,32,28,'#e3e0d8');px(cx+8,CELL_B-6,32,3,'#f2f0ea');
+    px(cx+23,CELL_B-3,2,22,'#b9b6ac');                                   // porta dupla
+    px(cx+11,CELL_B-2,8,3,'#c9c6bc');px(cx+11,CELL_B+3,8,3,'#c9c6bc');   // grelhas de ventilação
+    px(cx+27,CELL_B+12,10,6,'#f7f7f4');ctx.strokeStyle='#9aa2ac';ctx.strokeRect(cx+27.5,CELL_B+12.5,9,5); // porta-docs
+    label(cx+24,CELL_B-9,'STORK','#5a6a7a',5);estop(cx+34,CELL_B+16);
+    px(cx+9,CELL_B+22,3,2,'#8a8f96');px(cx+36,CELL_B+22,3,2,'#8a8f96');  // pés
+    px(cx+47,CELL_B+2,10,14,'#2c3238');
+    px(cx+49,CELL_B+4,6,6,(i===1&&alarm2&&blink%2===0)?'#ff5544':'#3fd0c9');
+    label(cx+52,CELL_B+30,'HMI','rgba(255,255,255,.4)',6);
+    label(cx,CELL_T-4,'CÉLULA '+(i+1),'rgba(255,255,255,.5)',7);
+  });
+  // (caixa encravada da C3 desenhada no passe superior, na rampa suspensa)
+  // pilares brancos
+  [[520,334],[860,334]].forEach(p=>{px(p[0],p[1],10,12,'#c9c6bd');px(p[0],p[1],10,3,'#dedbd2');});
+  // extintores (foto 3)
+  px(534,336,4,8,'#c22015');px(1186,322,4,8,'#c22015');
+  /* ===== desviador de caixas café/leite (confirmado) ===== */
+  px(mesa.x,mesa.y,mesa.w,mesa.h,'#8a929c');
+  ctx.strokeStyle='#3a4048';ctx.beginPath();ctx.arc(mesa.x+15,mesa.y+13,9,0,7);ctx.stroke();
+  px(mesa.x-10,mesa.y+8,10,8,'#2b3138');px(mesa.x+mesa.w,mesa.y+8,10,8,'#2b3138'); // saídas p/ Mesa 1 e Mesa 2
+  label(mesa.x+15,mesa.y+36,'DESVIADOR','rgba(255,255,255,.45)',6);
+  /* ===== linha de paletes cheias ===== */
+  px(FC0,FCY,FC1-FC0,FCH,'#262c33');px(FC0,FCY,FC1-FC0,2,'#59636e');px(FC0,FCY+FCH-2,FC1-FC0,2,'#59636e');
+  ctx.strokeStyle='#39424c';ctx.beginPath();for(let x=FC0+4;x<FC1;x+=8){ctx.moveTo(x,FCY+3);ctx.lineTo(x,FCY+FCH-3);}ctx.stroke();
+  ctx.strokeStyle='#2f7a4e';ctx.lineWidth=8;ctx.beginPath();ctx.arc(FC0,FCY-8,16,.5*Math.PI,Math.PI);ctx.stroke();ctx.lineWidth=1; // curva oeste (planta)
+  label(FC0+110,FCY-4,'PALETES CHEIAS ▶','rgba(255,255,255,.32)',7);
+  // espigão de descida para a expedição
+  px(EXP0-14,FCY+FCH,28,24,'#262c33');
+  // paletes em circulação
+  movers.forEach(m=>{
+    palletBase(m.x,m.y+14,42,1);
+    for(let r=0;r<2;r++)for(let b=0;b<3;b++)caseBox(m.x+2+b*13,m.y+r*7,12,7,m.slot%2===0);
+    if(m.st>=2){ctx.fillStyle='rgba(200,225,255,.28)';ctx.fillRect(m.x,m.y-1,42,22);
+      ctx.strokeStyle='rgba(255,255,255,.5)';ctx.beginPath();
+      ctx.moveTo(m.x+4,m.y+18);ctx.lineTo(m.x+14,m.y);ctx.moveTo(m.x+24,m.y+20);ctx.lineTo(m.x+34,m.y+2);ctx.stroke();}
+  });
+  // travessias: lanços de escada no chão (plataforma no passe superior — foto 1)
+  BRIDGE.forEach((bx,bi)=>{const x=bx-BR_W/2,az=bi===0;
+    const st=az?'#2f5aa0':'#7f8892';
+    for(let s=0;s<4;s++){px(x+3,FCY-12-s*5,BR_W-6,4,s%2?'#9aa2ac':'#7f8892');
+      px(x+3,FCY+FCH+8+s*5,BR_W-6,4,s%2?'#9aa2ac':'#7f8892');}
+    px(x,FCY-14,3,22,st);px(x+BR_W-3,FCY-14,3,22,st);
+    px(x,FCY+FCH+6,3,22,st);px(x+BR_W-3,FCY+FCH+6,3,22,st);
+    px(x,FCY-14,BR_W,2,'#d9a919');px(x,FCY+FCH+26,BR_W,2,'#d9a919');});
+  /* ===== Octopus ===== */
+  px(WRAP_CX-44,240,8,84,'#7a828c');px(WRAP_CX+36,240,8,84,'#7a828c');
+  px(WRAP_CX-44,238,8,4,'#9aa2ac');px(WRAP_CX+36,238,8,4,'#9aa2ac');
+  px(WRAP_CX-46,240,92,10,'#6c747e');px(WRAP_CX-44,242,88,3,'#8a929c');       // travessa do pórtico
+  px(WRAP_CX+28,262,8,14,'#c8ccd2');px(WRAP_CX+30,264,4,4,'#3fd0c9');         // painel lateral
+  label(WRAP_CX,247,'OCTOPUS','#e2e6ec',8);
+  label(WRAP_CX,232,'⃠ PASSAGEM PROIBIDA','rgba(255,120,110,.55)',6);
+  const ry=FCY+FCH/2;
+  ctx.strokeStyle='#4a525c';ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(WRAP_CX,ry,40,12,0,0,7);ctx.stroke();
+  ctx.strokeStyle=wrapper.busy?'#cfd3da':'#6b7683';ctx.lineWidth=2;
+  ctx.beginPath();ctx.ellipse(WRAP_CX,ry,34,9,0,0,7);ctx.stroke();
+  ctx.beginPath();for(let k=0;k<4;k++){const a2=wrapper.ring*.5+k*Math.PI/2;   // raios do anel
+    ctx.moveTo(WRAP_CX+Math.cos(a2)*20,ry+Math.sin(a2)*5);
+    ctx.lineTo(WRAP_CX+Math.cos(a2)*40,ry+Math.sin(a2)*12);}ctx.stroke();ctx.lineWidth=1;
+  const angW=wrapper.ring;
+  const cxr=WRAP_CX+Math.cos(angW)*38,cyr=ry+Math.sin(angW)*11;
+  px(cxr-4,cyr-5,8,10,'#d9781a');px(cxr-2,cyr-4,4,8,'#eef0f4');               // carro + bobina de filme
+  if(!wrapper.film&&blink%2===0)label(WRAP_CX,FCY+FCH+16,'SEM FILME','#ff5544',7);
+  /* ===== armazém / racking ===== */
+  drawRacking(rackA,6,2);drawRacking(rackB,6,2);
+  label(rackA.x+rackA.w/2,rackA.y-3,'ARMAZÉM · PRODUTO ACABADO','rgba(255,255,255,.4)',7);
+  px(rackB.x+58,rackB.y+rackB.h+2,140,9,'#e0b530');
+  label(rackB.x+128,rackB.y+rackB.h+9,'MANTÉM A DISTÂNCIA DE 3 METROS','#1c1c1c',5);
+  // lona "SEGURANÇA" pendurada no racking (fotos 7/8)
+  px(1296,48,13,44,'#e8e4da');ctx.strokeStyle='#9aa2ac';ctx.strokeRect(1296.5,48.5,12,43);
+  px(1299,52,7,7,'#d9a919');px(1300,50,5,3,'#e8b48c');                     // capacete + cara
+  px(1299,60,7,6,'#2f8f4e');
+  ctx.save();ctx.translate(1302,88);ctx.rotate(-Math.PI/2);
+  label(0,3,'SEGURANÇA','#2f6e3a',5);ctx.restore();
+  // retrátil no corredor do racking (fotos 2/3)
+  px(1396,116,26,14,'#e8901a');px(1418,110,4,22,'#3a3f46');px(1400,112,8,6,'#20262e');
+  /* ===== expedição + vazios (SE) ===== */
+  label(1360,318,'EXPEDIÇÃO','rgba(255,255,255,.4)',8);
+  // pilhas de vazios: vermelhas / madeira / magazine azul c/ escada (fotos 4/6)
+  for(let l=0;l<4;l++)palletBase(redStack.x+4,redStack.y+22-l*7,46,2);
+  for(let l=0;l<3;l++)palletBase(woodStack.x+4,woodStack.y+14-l*7,46,0);
+  px(blueMag.x,blueMag.y,blueMag.w,blueMag.h,'#3a4048');
+  for(let l=0;l<6;l++)palletBase(blueMag.x+5,blueMag.y+66-l*11,40,1);
+  for(let s=0;s<3;s++)px(blueMag.x-10,blueMag.y+10+s*7,9,4,s%2?'#9aa2ac':'#7f8892'); // escada
+  label(blueMag.x+25,blueMag.y-4,'MAGAZINE','rgba(255,255,255,.4)',6);
+  label(1500,314,'VAZIOS','rgba(255,255,255,.45)',7);
+  // empilhador Jungheinrich estacionado (foto 4)
+  px(fork.x,fork.y,30,18,'#e8901a');px(fork.x,fork.y,30,4,'#f0a83a');
+  px(fork.x+28,fork.y-8,4,26,'#3a3f46');px(fork.x+33,fork.y-8,4,26,'#3a3f46');
+  px(fork.x+34,fork.y+16,10,3,'#8a929c');
+  px(fork.x+4,fork.y+16,7,5,'#20262e');px(fork.x+20,fork.y+16,7,5,'#20262e');
+  // cones (fotos 4/6)
+  [[1420,296],[1060,392]].forEach(c=>{px(c[0],c[1],8,4,'#e05a20');px(c[0]+2,c[1]-5,4,5,'#e05a20');px(c[0]+2,c[1]-3,4,2,'#fff');});
+  // rolos de filme no chão (foto 4)
+  [[1252,414],[1264,418]].forEach(r=>{ctx.fillStyle='#c9ccd4';ctx.beginPath();ctx.arc(r[0],r[1],5,0,7);ctx.fill();
+    ctx.fillStyle='#6a707a';ctx.beginPath();ctx.arc(r[0],r[1],2,0,7);ctx.fill();});
+  /* ===== piso oeste (foto 1) ===== */
+  px(wCab.x,wCab.y,wCab.w,wCab.h,'#d8d5cc');px(wCab.x+5,wCab.y+6,16,10,'#3fd0c9');estop(wCab.x+18,wCab.y+28);
+  px(wBuf.x,wBuf.y,wBuf.w,wBuf.h,'#2b3138');
+  ctx.strokeStyle='#3c444d';ctx.beginPath();for(let x=wBuf.x+4;x<wBuf.x+wBuf.w-8;x+=7){ctx.moveTo(x,wBuf.y+3);ctx.lineTo(x,wBuf.y+wBuf.h-3);}ctx.stroke();
+  for(let s=0;s<3;s++)px(wBuf.x+wBuf.w-8,wBuf.y+s*8,8,4,s%2?'#111':'#e0b530'); // batente às riscas
+  label(wBuf.x+40,wBuf.y-4,'TAPETE-TAMPÃO','rgba(255,255,255,.35)',6);
+  // porta-paletes manual (foto 1)
+  px(150,214,4,16,'#c22015');px(154,224,16,5,'#8a2018');px(168,222,3,8,'#5a5f66');
+  // bidão de sucata (foto 3)
+  px(bin.x,bin.y,bin.w,bin.h,'#2f7a3e');px(bin.x,bin.y,bin.w,4,'#3f9a52');
+  [[8,6],[18,4],[28,8],[14,10]].forEach(m=>px(bin.x+m[0],bin.y+m[1],5,3,'#c9ccd4'));
+  // canto de limpeza (foto 4)
+  px(44,408,3,16,'#8a5f33');px(42,404,7,5,'#c9ccd4');px(54,414,10,8,'#d9a919');
+  // intercalares de cartão (foto 5)
+  px(sheets.x,sheets.y,sheets.w,sheets.h,'#b08a5a');for(let l=0;l<4;l++)px(sheets.x,sheets.y+4+l*5,sheets.w,1,'#8a6a40');
+  palletBase(sheets.x,sheets.y+sheets.h,sheets.w,0);
+  label(sheets.x+15,sheets.y-4,'INTERCAL.','rgba(255,255,255,.35)',5);
+  // prateleira de consumíveis
+  px(shelf.x,shelf.y,shelf.w,shelf.h,'#6e5a3a');px(shelf.x,shelf.y+10,shelf.w,2,'#57462c');
+  const rolls=(S.mIdx===3&&!F.hasRoll&&!F.filmFixed)?3:2;
+  for(let r=0;r<rolls;r++)px(shelf.x+4+r*14,shelf.y+2,9,7,'#eef0f4');
+  px(shelf.x+4,shelf.y+14,20,6,'#c9b26a');
+  label(shelf.x+27,shelf.y+30,'CONSUMÍVEIS','rgba(255,255,255,.4)',6);
+  // moeda escondida
+  if(!F.coin&&blink%2===0)px(1566,415,3,3,'#ffd23f');
+  // NPCs
+  drawPerson(rui.x,rui.y,'#3f6fb5','#4a3222',t);
+  // Miguel + Jungheinrich em operação
+  px(miguel.x+12,miguel.y-2,24,16,'#e8901a');px(miguel.x+12,miguel.y-2,24,3,'#f0a83a');
+  px(miguel.x+34,miguel.y-14,4,16,'#3a3f46');px(miguel.x+39,miguel.y-14,4,16,'#3a3f46');
+  px(miguel.x+14,miguel.y+14,7,5,'#20262e');px(miguel.x+29,miguel.y+14,7,5,'#20262e');
+  drawPerson(miguel.x+2,miguel.y-2,'#ff9b1a','#222',t,true);
+  // jogador
+  drawPlayer(t);
+  // ===== passe superior: rampas suspensas sobre o corredor (fotos 7/8/10) =====
+  CHUTES.forEach((ch,i)=>{
+    px(ch.x+6,96,ch.w-4,12,'rgba(0,0,0,.16)');                        // sombra
+    px(ch.x-1,104,2,16,'#39424c');px(ch.x+ch.w-1,104,2,16,'#39424c'); // pernas
+    const sk=12;                                                       // troço inclinado (fotos 7/8/10)
+    ctx.fillStyle='#2b3138';ctx.beginPath();
+    ctx.moveTo(ch.x+sk,52);ctx.lineTo(ch.x+sk+ch.w,52);
+    ctx.lineTo(ch.x+ch.w,120);ctx.lineTo(ch.x,120);ctx.closePath();ctx.fill();
+    px(ch.x,118,ch.w,7,'#2b3138');                                    // pé vertical dentro da célula
+    ctx.strokeStyle='#6b7683';ctx.lineWidth=2;ctx.beginPath();        // guias laterais
+    ctx.moveTo(ch.x+sk+1,52);ctx.lineTo(ch.x+1,120);
+    ctx.moveTo(ch.x+sk+ch.w-1,52);ctx.lineTo(ch.x+ch.w-1,120);ctx.stroke();
+    ctx.strokeStyle='#2f7a4e';ctx.lineWidth=5;ctx.beginPath();        // entrada em curva a partir da linha aérea
+    ctx.arc(ch.x+sk+ch.w-2,54,8,Math.PI*.55,Math.PI);ctx.stroke();ctx.lineWidth=1;
+    ctx.strokeStyle='#3c444d';ctx.beginPath();                        // rolos
+    for(let y=58;y<118;y+=6){const o=sk*(118-y)/66;ctx.moveTo(ch.x+o+2,y);ctx.lineTo(ch.x+o+ch.w-2,y);}
+    ctx.stroke();
+    for(const b of lines[i].boxes){const o=sk*(118-b.y)/66;caseBox(ch.x+o+3,b.y-5,14,10,i%2===0);}
+  });
+  // plataformas das travessias por cima da linha (foto 1)
+  BRIDGE.forEach((bx,bi)=>{const x=bx-BR_W/2,az=bi===0;
+    px(x+2,FCY+2,BR_W-4,FCH-4,'rgba(0,0,0,.22)');
+    px(x,FCY-6,BR_W,FCH+12,az?'#2f5aa0':'#8a929c');
+    ctx.fillStyle=az?'#24477e':'#6f7780';
+    for(let gx=x+3;gx<x+BR_W-2;gx+=5)for(let gy=FCY-3;gy<FCY+FCH+4;gy+=5)ctx.fillRect(gx,gy,2,2);
+    px(x,FCY-6,BR_W,2,'#d9a919');px(x,FCY+FCH+4,BR_W,2,'#d9a919');
+    px(x,FCY-6,2,FCH+12,'#e0b530');px(x+BR_W-2,FCY-6,2,FCH+12,'#e0b530');
+    label(bx,FCY-9,az?'TRAVESSIA':'TRAVESSIA (?)','rgba(255,255,255,.5)',6);});
+  // escritório elevado sobre o desviador (marcação vermelha; ausente na planta)
+  px(692,188,62,8,'rgba(0,0,0,.18)');                                  // sombra
+  ctx.strokeStyle='#2f7a4e';ctx.lineWidth=4;ctx.beginPath();           // ramal aéreo → desviador
+  ctx.moveTo(722,58);ctx.lineTo(722,128);ctx.stroke();ctx.lineWidth=1;
+  px(710,150,4,38,'#59626c');px(738,150,4,38,'#59626c');               // pilares sul (sobre a máquina)
+  px(686,128,78,58,'#d8d5cc');px(686,128,78,4,'#e8e5dc');              // corpo do escritório
+  px(692,180,66,6,'#7fb2c9');                                          // banda de vidro a sul
+  for(let wx=698;wx<758;wx+=14)px(wx,180,1,6,'#d8d5cc');
+  px(686,128,78,2,'#9aa2ac');
+  label(725,126,'ESCRITÓRIO','rgba(255,255,255,.45)',6);
+  if(jamOn&&!F.jamFixed){const ch=CHUTES[2],on=blink%2===0;
+    ctx.save();ctx.translate(ch.x+12,104);ctx.rotate(.45);
+    caseBox(-8,-6,16,11,true);
+    ctx.strokeStyle=on?'#ff5544':'#7e241a';ctx.lineWidth=2;ctx.strokeRect(-8.5,-6.5,17,12);ctx.restore();ctx.lineWidth=1;}
+  // marcador de objetivo
+  const o=objective();
+  if(o&&S.run&&!dq){const bob=Math.sin(t*5)*3;
+    ctx.fillStyle='#ffd23f';ctx.beginPath();
+    ctx.moveTo(o.x,o.y-14+bob);ctx.lineTo(o.x-5,o.y-22+bob);ctx.lineTo(o.x+5,o.y-22+bob);ctx.closePath();ctx.fill();}
+  // aviso de interação
+  const it=nearInter();
+  if(it&&S.run&&!dq){const ix=it.x,iy=it.y-16;
+    px(ix-6,iy-6,12,12,'#12181f');ctx.strokeStyle='#ffd23f';ctx.strokeRect(ix-6+.5,iy-6+.5,11,11);
+    label(ix,iy+3,'E','#ffd23f',8);label(ix,iy-9,it.label,'#e9e4d4',6);}
+}
+let last=0;
+function loop(ts){requestAnimationFrame(loop);
+  const dt=Math.min(.05,(ts-last)/1000||0);last=ts;blink=Math.floor(ts/350);
+  if(S.run)update(dt);
+  const s=zoom*dpr;
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#0d1117';ctx.fillRect(0,0,cv.width,cv.height);
+  const vw=cv.width/s,vh=cv.height/s;
+  let camx=clamp(P.x+5-vw/2,0,Math.max(0,WW-vw)),camy=clamp(P.y+6-vh/2,0,Math.max(0,WH-vh));
+  if(vw>WW)camx=-(vw-WW)/2;if(vh>WH)camy=-(vh-WH)/2;
+  ctx.setTransform(s,0,0,s,-camx*s,-camy*s);ctx.imageSmoothingEnabled=false;
+  drawWorld(ts/1000);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
